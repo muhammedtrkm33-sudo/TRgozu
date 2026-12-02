@@ -23,6 +23,8 @@
 ### Adım 3: .env Dosyasını Güncelleyin
 `.env` dosyasını açın ve şu bilgileri girin. Render ortam değişkenlerinde ise aynı bilgileri `SMTP_*` değişkenleri ile tanımlayın.
 
+Render'da `tr-gozu` servisini açın, **Environment** bölümünden aşağıdaki değişkenleri ekleyin ve değişiklikleri kaydedip servisi yeniden başlatın. E-posta/parola değerlerini kaynak koduna veya Git'e eklemeyin.
+
 ```
 SMTP_USER=sizin-email@gmail.com
 SMTP_PASS=16karakterlikSifre

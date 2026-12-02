@@ -110,12 +110,14 @@ async function valideGiris() {
     } catch (e) { showToast('Giriş başarısız, sunucuya ulaşılamıyor!'); }
 }
 
-let forgotEmailSent = false;
-
 function forgotPassword() {
     document.getElementById('forgot_email').value = document.getElementById('c_user').value.trim().toLowerCase();
     document.getElementById('forgot_code').value = '';
     document.getElementById('forgot_new_pass').value = '';
+    document.getElementById('forgotCodeFields').classList.add('hidden');
+    document.getElementById('forgotResetButton').classList.add('hidden');
+    document.getElementById('forgotSendButton').textContent = 'Kodu Gönder';
+    document.getElementById('forgotSmtpHelp').classList.add('hidden');
     document.getElementById('forgotStatus').textContent = 'Kayıtlı e-posta adresinizi girin. Doğrulama kodu gönderilecektir.';
     document.getElementById('forgotModal').classList.remove('hidden');
 }
@@ -127,10 +129,13 @@ function closeForgotModal() {
 async function sendForgotCode() {
     const email = document.getElementById('forgot_email').value.trim().toLowerCase();
     if (!email || !isValidEmail(email)) {
-        showToast('Lütfen geçerli bir e-posta girin!');
+        setForgotStatus('Lütfen geçerli bir e-posta adresi girin.', 'error');
         return;
     }
 
+    const sendButton = document.getElementById('forgotSendButton');
+    sendButton.disabled = true;
+    sendButton.textContent = 'Gönderiliyor...';
     try {
         const res = await fetch('/api/forgot-password', {
             method: 'POST',
@@ -139,14 +144,38 @@ async function sendForgotCode() {
         });
         const data = await res.json();
         if (data.success) {
-            forgotEmailSent = true;
-            document.getElementById('forgotStatus').textContent = 'Doğrulama kodu gönderildi. Mailinizi kontrol edin.';
-            showToast(data.message);
+            document.getElementById('forgotCodeFields').classList.remove('hidden');
+            document.getElementById('forgotResetButton').classList.remove('hidden');
+            document.getElementById('forgotSmtpHelp').classList.add('hidden');
+            sendButton.textContent = 'Kodu Tekrar Gönder';
+            setForgotStatus('Doğrulama kodu gönderildi. Gelen kutunuzu ve spam klasörünü kontrol edin.', 'success');
         } else {
-            showToast(data.message);
+            showForgotRequestError(data);
         }
     } catch (e) {
-        showToast('Sunucuya bağlanamadı!');
+        setForgotStatus('Sunucuya bağlanılamadı. Lütfen bağlantınızı kontrol edip tekrar deneyin.', 'error');
+    } finally {
+        sendButton.disabled = false;
+        if (sendButton.textContent === 'Gönderiliyor...') sendButton.textContent = 'Kodu Gönder';
+    }
+}
+
+function setForgotStatus(message, state = '') {
+    const status = document.getElementById('forgotStatus');
+    status.textContent = message;
+    status.dataset.state = state;
+}
+
+function showForgotRequestError(data) {
+    setForgotStatus(data.message || 'Kod gönderilemedi.', 'error');
+    const smtpHelp = document.getElementById('forgotSmtpHelp');
+    if (data.errorCode === 'smtp_not_configured' || data.errorCode === 'email_delivery_failed') {
+        document.getElementById('forgotSmtpTitle').textContent = data.errorCode === 'smtp_not_configured'
+            ? 'Sunucuda SMTP bilgileri tanımlanmamış.'
+            : 'SMTP sunucusu e-postayı gönderemedi. Bilgileri kontrol edin.';
+        smtpHelp.classList.remove('hidden');
+    } else {
+        smtpHelp.classList.add('hidden');
     }
 }
 
@@ -155,9 +184,9 @@ async function resetPasswordWithCode() {
     const code = document.getElementById('forgot_code').value.trim();
     const newPass = document.getElementById('forgot_new_pass').value;
 
-    if (!email || !isValidEmail(email)) { showToast('Geçerli bir e-posta girin!'); return; }
-    if (!code) { showToast('Lütfen kodu girin!'); return; }
-    if (newPass.length < 8) { showToast('Yeni şifre en az 8 karakter olmalıdır!'); return; }
+    if (!email || !isValidEmail(email)) { setForgotStatus('Geçerli bir e-posta adresi girin.', 'error'); return; }
+    if (!code) { setForgotStatus('E-postanıza gelen doğrulama kodunu girin.', 'error'); return; }
+    if (newPass.length < 8) { setForgotStatus('Yeni şifre en az 8 karakter olmalıdır.', 'error'); return; }
 
     try {
         const res = await fetch('/api/reset-password', {
@@ -170,10 +199,10 @@ async function resetPasswordWithCode() {
             showToast(data.message);
             closeForgotModal();
         } else {
-            showToast(data.message);
+            setForgotStatus(data.message || 'Şifre güncellenemedi.', 'error');
         }
     } catch (e) {
-        showToast('Şifre güncelleme başarısız oldu!');
+        setForgotStatus('Şifre güncellenemedi. Sunucu bağlantısını kontrol edip tekrar deneyin.', 'error');
     }
 }
 

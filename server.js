@@ -198,7 +198,7 @@ function regenerateSession(req, user) {
 async function sendEmail(to, subject, code, purpose) {
     const user = process.env.SMTP_USER || process.env.EMAIL_USER || process.env.SMTP_USERNAME || process.env.EMAIL_USERNAME;
     const pass = process.env.SMTP_PASS || process.env.EMAIL_PASS || process.env.SMTP_PASSWORD || process.env.EMAIL_PASSWORD;
-    if (!user || !pass) return false;
+    if (!user || !pass) return 'smtp_not_configured';
 
     const host = process.env.SMTP_HOST || process.env.EMAIL_HOST || 'smtp.gmail.com';
     const port = Number(process.env.SMTP_PORT || process.env.EMAIL_PORT || 587);
@@ -221,10 +221,10 @@ async function sendEmail(to, subject, code, purpose) {
             disableFileAccess: true,
             disableUrlAccess: true
         });
-        return true;
+        return 'sent';
     } catch (error) {
         console.error('Email delivery failed:', error.message);
-        return false;
+        return 'email_delivery_failed';
     } finally {
         transporter.close();
     }
@@ -289,8 +289,9 @@ app.post('/save-user', async (req, res) => {
             } else {
                 await runDatabase('INSERT INTO users (email, pass, created, isVerified, verificationCode, verificationExpires) VALUES (?, ?, ?, 0, ?, ?)', [email, passwordHash, new Date().toISOString(), code, expires]);
             }
-            if (!await sendEmail(email, 'TR-GOZU Kayıt Doğrulama Kodu', code, 'Doğrulama kodunuz')) {
-                return res.status(503).json({ success: false, message: 'E-posta gönderilemedi; sunucu SMTP ayarlarını kontrol edin.' });
+            const emailResult = await sendEmail(email, 'TR-GOZU Kayıt Doğrulama Kodu', code, 'Doğrulama kodunuz');
+            if (emailResult !== 'sent') {
+                return res.status(503).json({ success: false, errorCode: emailResult, message: 'E-posta gönderilemedi; sunucu SMTP ayarlarını kontrol edin.' });
             }
             return res.json({ success: true, message: user ? 'Yeni doğrulama kodu gönderildi.' : 'Kayıt başarılı. E-postanıza gelen kodla hesabınızı doğrulayın.' });
         }
@@ -343,8 +344,9 @@ app.post('/api/forgot-password', async (req, res) => {
         if (user) {
             const code = String(crypto.randomInt(100000, 1000000));
             await runDatabase('UPDATE users SET resetToken = ?, resetExpires = ? WHERE email = ?', [code, Date.now() + 60 * 60 * 1000, email]);
-            if (!await sendEmail(email, 'TR-GOZU Şifre Sıfırlama Kodu', code, 'Şifre sıfırlama kodunuz')) {
-                return res.status(503).json({ success: false, message: 'E-posta gönderilemedi; SMTP ayarlarını kontrol edin.' });
+            const emailResult = await sendEmail(email, 'TR-GOZU Şifre Sıfırlama Kodu', code, 'Şifre sıfırlama kodunuz');
+            if (emailResult !== 'sent') {
+                return res.status(503).json({ success: false, errorCode: emailResult, message: 'E-posta gönderilemedi; SMTP ayarlarını kontrol edin.' });
             }
         }
         res.json({ success: true, message: 'Adres kayıtlıysa sıfırlama kodu gönderildi.' });
@@ -380,8 +382,9 @@ app.post('/api/resend-verification-code', async (req, res) => {
         if (!user || user.isVerified) return res.json({ success: true, message: 'Adres kayıtlı ve doğrulanmamışsa yeni kod gönderildi.' });
         const code = String(crypto.randomInt(100000, 1000000));
         await runDatabase('UPDATE users SET verificationCode = ?, verificationExpires = ? WHERE email = ?', [code, Date.now() + 60 * 60 * 1000, email]);
-        if (!await sendEmail(email, 'TR-GOZU Doğrulama Kodu', code, 'Yeni doğrulama kodunuz')) {
-            return res.status(503).json({ success: false, message: 'E-posta gönderilemedi; SMTP ayarlarını kontrol edin.' });
+        const emailResult = await sendEmail(email, 'TR-GOZU Doğrulama Kodu', code, 'Yeni doğrulama kodunuz');
+        if (emailResult !== 'sent') {
+            return res.status(503).json({ success: false, errorCode: emailResult, message: 'E-posta gönderilemedi; SMTP ayarlarını kontrol edin.' });
         }
         res.json({ success: true, message: 'Yeni doğrulama kodu gönderildi.' });
     } catch (error) {

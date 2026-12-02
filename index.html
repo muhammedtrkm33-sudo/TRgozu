@@ -45,23 +45,36 @@
         <div class="modal-content modal-sm">
             <h3 class="modal-title">Şifre Sıfırlama</h3>
             <div class="modal-body">
-                <p id="forgotStatus">Kayıtlı e-posta adresinizi girin. Doğrulama kodu gönderilecektir.</p>
+                <p id="forgotStatus" class="reset-status" role="status" aria-live="polite">Kayıtlı e-posta adresinizi girin. Doğrulama kodu gönderilecektir.</p>
                 <div class="form-group">
                     <label>E-posta Adresiniz:</label>
                     <input type="email" id="forgot_email" placeholder="orn: isim@gmail.com" inputmode="email" autocomplete="email">
                 </div>
-                <div class="form-group">
-                    <label>Doğrulama Kodu:</label>
-                    <input type="text" id="forgot_code" placeholder="Mailinize gönderilen kod" inputmode="numeric" autocomplete="one-time-code">
+                <div id="forgotCodeFields" class="hidden">
+                    <div class="form-group">
+                        <label>Doğrulama Kodu:</label>
+                        <input type="text" id="forgot_code" placeholder="Mailinize gönderilen 6 haneli kod" inputmode="numeric" autocomplete="one-time-code" maxlength="6">
+                    </div>
+                    <div class="form-group">
+                        <label>Yeni Şifre:</label>
+                        <input type="password" id="forgot_new_pass" placeholder="En az 8 karakter" autocomplete="new-password">
+                    </div>
                 </div>
-                <div class="form-group">
-                    <label>Yeni Şifre:</label>
-                    <input type="password" id="forgot_new_pass" placeholder="Yeni şifreniz" autocomplete="new-password">
+                <div id="forgotSmtpHelp" class="reset-smtp-help hidden">
+                    <strong id="forgotSmtpTitle">E-posta gönderilemedi.</strong>
+                    <p>Render panelinde <b>tr-gozu → Environment</b> bölümüne bu değişkenleri ekleyin:</p>
+                    <pre>SMTP_USER=mail-adresiniz
+SMTP_PASS=uygulama-sifreniz
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=587
+SMTP_SECURE=false
+SMTP_FROM=TR-GOZU &lt;mail-adresiniz&gt;</pre>
+                    <p>Gmail kullanıyorsanız normal hesap şifresi yerine uygulama şifresi girin. Değişkenleri kaydedip servisi yeniden başlatın.</p>
                 </div>
             </div>
             <div class="modal-buttons">
-                <button class="btn btn-primary" onclick="sendForgotCode()">Kodu Gönder</button>
-                <button class="btn btn-outline" onclick="resetPasswordWithCode()">Şifreyi Güncelle</button>
+                <button id="forgotSendButton" class="btn btn-primary" onclick="sendForgotCode()">Kodu Gönder</button>
+                <button id="forgotResetButton" class="btn btn-outline hidden" onclick="resetPasswordWithCode()">Şifreyi Güncelle</button>
                 <button class="btn btn-secondary" onclick="closeForgotModal()">KAPAT</button>
             </div>
         </div>

@@ -89,6 +89,52 @@ body {
 
 .modal-sm { max-width: 400px; }
 
+.reset-status {
+    padding: 11px 12px;
+    border-left: 3px solid #64748b;
+    background: #f1f5f9;
+    color: #334155;
+    border-radius: 4px;
+}
+
+.reset-status[data-state="success"] {
+    border-color: #16834a;
+    background: #eaf7ef;
+    color: #14532d;
+}
+
+.reset-status[data-state="error"] {
+    border-color: #c20000;
+    background: #fff0f0;
+    color: #7f1d1d;
+}
+
+.reset-smtp-help {
+    padding: 14px;
+    border: 1px solid #e3b8b8;
+    border-radius: 6px;
+    background: #fff7f7;
+    color: #333333;
+    font-size: 0.8125rem;
+}
+
+.reset-smtp-help p { margin-top: 8px; }
+
+.reset-smtp-help pre {
+    margin-top: 10px;
+    padding: 10px;
+    overflow-x: auto;
+    background: #1e293b;
+    color: #f8fafc;
+    border-radius: 4px;
+    font-size: 0.75rem;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.reset-smtp-help b { color: #9b1c1c; }
+
 .modal-title {
     color: #c20000;
     font-size: 1.25rem;
@@ -166,6 +212,10 @@ body {
     gap: 10px;
     margin-top: 20px;
 }
+
+#forgotModal .modal-buttons { flex-wrap: wrap; }
+
+#forgotModal .modal-buttons .btn { min-width: 110px; }
 
 ..modal-buttons .btn { 
     flex: 1;
