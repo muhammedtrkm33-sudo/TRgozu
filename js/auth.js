@@ -68,7 +68,7 @@ async function valideKayit() {
             tempUserData = { email };
             setCurrentUserEmail(email);
             showVerifyModal();
-            document.getElementById('verifyStatus').textContent = `${data.message} SMTP ayarları düzeltildikten sonra kodu tekrar gönderin.`;
+            document.getElementById('verifyStatus').textContent = emailFailureMessage(data.errorCode, data.message);
         } else {
             showToast(data.message);
         }
@@ -167,16 +167,25 @@ function setForgotStatus(message, state = '') {
 }
 
 function showForgotRequestError(data) {
-    setForgotStatus(data.message || 'Kod gönderilemedi.', 'error');
+    setForgotStatus(emailFailureMessage(data.errorCode, data.message || 'Kod gönderilemedi.'), 'error');
     const smtpHelp = document.getElementById('forgotSmtpHelp');
-    if (data.errorCode === 'smtp_not_configured' || data.errorCode === 'email_delivery_failed') {
-        document.getElementById('forgotSmtpTitle').textContent = data.errorCode === 'smtp_not_configured'
-            ? 'Sunucuda SMTP bilgileri tanımlanmamış.'
-            : 'SMTP sunucusu e-postayı gönderemedi. Bilgileri kontrol edin.';
+    if (data.errorCode && data.errorCode.startsWith('smtp_') || data.errorCode === 'email_delivery_failed') {
+        document.getElementById('forgotSmtpTitle').textContent = emailFailureMessage(data.errorCode, 'SMTP sunucusu e-postayı gönderemedi.');
         smtpHelp.classList.remove('hidden');
     } else {
         smtpHelp.classList.add('hidden');
     }
+}
+
+function emailFailureMessage(errorCode, fallback) {
+    const messages = {
+        smtp_not_configured: 'Sunucuda SMTP kullanıcı adı veya şifresi ayarlanmamış.',
+        smtp_auth_failed: 'Gmail SMTP girişi reddetti. SMTP_USER adresini ve yeni uygulama şifresini kontrol edin.',
+        smtp_connection_failed: 'Sunucu smtp.gmail.com:587 adresine bağlanamadı. SMTP_HOST, SMTP_PORT ve ağ erişimini kontrol edin.',
+        smtp_sender_rejected: 'Gmail gönderici adresini reddetti. SMTP_FROM, SMTP_USER ile aynı Gmail adresi olmalı.',
+        email_delivery_failed: 'SMTP gönderimi başarısız. Render Logs bölümündeki hata kodunu kontrol edin.'
+    };
+    return messages[errorCode] || fallback || 'E-posta gönderilemedi. SMTP ayarlarını kontrol edin.';
 }
 
 async function resetPasswordWithCode() {
@@ -260,10 +269,14 @@ async function resendVerificationCode() {
             showToast(data.message);
             document.getElementById('verifyStatus').textContent = 'Yeni kod gönderildi. Mailinizi kontrol edin.';
         } else {
-            showToast(data.message);
+            const message = emailFailureMessage(data.errorCode, data.message);
+            document.getElementById('verifyStatus').textContent = message;
+            showToast(message);
         }
     } catch (e) {
-        showToast('Kod tekrar gönderilemedi!');
+        const message = 'Kod tekrar gönderilemedi. Sunucu bağlantısını kontrol edin.';
+        document.getElementById('verifyStatus').textContent = message;
+        showToast(message);
     }
 }
 

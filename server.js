@@ -164,6 +164,16 @@ async function migrateLegacyPasswords() {
     return legacyUsers.length;
 }
 
+function classifyEmailError(error) {
+    const responseCode = Number(error.responseCode);
+    if (error.code === 'EAUTH' || [530, 534, 535].includes(responseCode)) return 'smtp_auth_failed';
+    if (['ECONNECTION', 'ESOCKET', 'ETIMEDOUT', 'EDNS', 'ECONNREFUSED', 'EHOSTUNREACH'].includes(error.code)) {
+        return 'smtp_connection_failed';
+    }
+    if (error.code === 'EENVELOPE' || responseCode >= 500) return 'smtp_sender_rejected';
+    return 'email_delivery_failed';
+}
+
 function allowRequest(limits, key, maximum, res) {
     const now = Date.now();
     const record = limits.get(key);
@@ -244,8 +254,14 @@ async function sendEmail(to, subject, code, purpose) {
         });
         return 'sent';
     } catch (error) {
-        console.error('Email delivery failed:', error.message);
-        return 'email_delivery_failed';
+        const failureCode = classifyEmailError(error);
+        console.error('Email delivery failed:', {
+            failureCode,
+            code: error.code,
+            responseCode: error.responseCode,
+            command: error.command
+        });
+        return failureCode;
     } finally {
         transporter.close();
     }
