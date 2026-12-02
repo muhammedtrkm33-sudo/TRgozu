@@ -193,6 +193,40 @@ function allowLogin(req, res) {
     return allowRequest(loginAttempts, `${req.ip}:${action}`, 10, res);
 }
 
+function getAdminKeys() {
+    const keys = [];
+    const singleKey = process.env.ADMIN_ACCESS_KEY;
+    if (typeof singleKey === 'string' && singleKey.length >= 16) {
+        keys.push({ key: singleKey, unit: process.env.ADMIN_UNIT || 'Yetkili' });
+    }
+
+    try {
+        const configuredKeys = JSON.parse(process.env.ADMIN_KEYS || '{}');
+        if (configuredKeys && typeof configuredKeys === 'object' && !Array.isArray(configuredKeys)) {
+            for (const [key, unit] of Object.entries(configuredKeys)) {
+                if (key.length >= 16 && typeof unit === 'string' && unit.trim()) {
+                    keys.push({ key, unit: unit.trim() });
+                }
+            }
+        }
+    } catch (error) {
+        return keys;
+    }
+
+    return keys;
+}
+
+function matchesAdminKey(supplied, keys) {
+    const suppliedBuffer = Buffer.from(supplied);
+    let matchedUnit = null;
+    for (const entry of keys) {
+        const expectedBuffer = Buffer.from(entry.key);
+        const matches = expectedBuffer.length === suppliedBuffer.length && crypto.timingSafeEqual(expectedBuffer, suppliedBuffer);
+        if (matches) matchedUnit = entry.unit;
+    }
+    return matchedUnit;
+}
+
 function requireAuth(req, res, next) {
     if (!req.session.user) return res.status(401).json({ success: false, message: 'Oturum açmanız gerekiyor.' });
     next();
@@ -298,15 +332,15 @@ app.post('/save-user', async (req, res) => {
     const mode = body.mode;
 
     if (mode === 'admin') {
-        const expected = process.env.ADMIN_ACCESS_KEY || '';
         const supplied = typeof body.key === 'string' ? body.key : '';
-        const expectedBuffer = Buffer.from(expected);
-        const suppliedBuffer = Buffer.from(supplied);
-        if (expected.length < 16) return res.status(503).json({ success: false, message: 'Yetkili anahtarı sunucuda ayarlanmamış.' });
-        if (expectedBuffer.length !== suppliedBuffer.length || !crypto.timingSafeEqual(expectedBuffer, suppliedBuffer)) {
+        const adminKeys = getAdminKeys();
+        if (!adminKeys.length) {
+            return res.status(503).json({ success: false, message: 'ADMIN_ACCESS_KEY veya en az 16 karakterli ADMIN_KEYS anahtarı sunucuda ayarlanmamış.' });
+        }
+        const unit = matchesAdminKey(supplied, adminKeys);
+        if (!unit) {
             return res.status(401).json({ success: false, message: 'Yetkili anahtarı hatalı.' });
         }
-        const unit = process.env.ADMIN_UNIT || 'Yetkili';
         return setSessionUser(req, res, { email: 'YETKILI@ADMIN', role: 'admin', unit });
     }
 
