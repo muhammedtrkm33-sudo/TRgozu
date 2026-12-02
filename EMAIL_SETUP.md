@@ -25,6 +25,8 @@
 
 Render'da `tr-gozu` servisini açın, **Environment** bölümünden aşağıdaki değişkenleri ekleyin ve değişiklikleri kaydedip servisi yeniden başlatın. E-posta/parola değerlerini kaynak koduna veya Git'e eklemeyin.
 
+`SMTP_*` ve `EMAIL_*` değişkenlerini birlikte kullanıyorsanız SMTP kullanıcı adı/parola çifti geçerliyse o çift tercih edilir; değilse `EMAIL_*` çiftine geçilir. Örnek/yer tutucu şifreleri Render'da bırakmayın. `SMTP_FROM` gönderen hesabın e-posta adresiyle eşleşmelidir.
+
 ```
 SMTP_USER=sizin-email@gmail.com
 SMTP_PASS=16karakterlikSifre

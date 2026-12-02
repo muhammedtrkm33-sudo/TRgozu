@@ -150,10 +150,18 @@ async function hashPassword(password) {
 
 async function verifyPassword(password, stored) {
     const [algorithm, salt, expected] = String(stored || '').split('$');
-    if (algorithm !== 'scrypt' || !salt || !expected) return stored === password;
+    if (algorithm !== 'scrypt' || !salt || !expected) return false;
     const actual = Buffer.from(await derivePassword(password, salt), 'hex');
     const expectedBuffer = Buffer.from(expected, 'hex');
     return actual.length === expectedBuffer.length && crypto.timingSafeEqual(actual, expectedBuffer);
+}
+
+async function migrateLegacyPasswords() {
+    const legacyUsers = await allDatabase("SELECT email, pass FROM users WHERE pass NOT LIKE 'scrypt$%'");
+    for (const user of legacyUsers) {
+        await runDatabase('UPDATE users SET pass = ? WHERE email = ?', [await hashPassword(user.pass), user.email]);
+    }
+    return legacyUsers.length;
 }
 
 function allowRequest(limits, key, maximum, res) {
@@ -196,9 +204,21 @@ function regenerateSession(req, user) {
 }
 
 async function sendEmail(to, subject, code, purpose) {
-    const user = process.env.SMTP_USER || process.env.EMAIL_USER || process.env.SMTP_USERNAME || process.env.EMAIL_USERNAME;
-    const pass = process.env.SMTP_PASS || process.env.EMAIL_PASS || process.env.SMTP_PASSWORD || process.env.EMAIL_PASSWORD;
-    if (!user || !pass) return 'smtp_not_configured';
+    const isConfigured = value => typeof value === 'string' && value.trim() && !/^(your[-_ ]|replace[-_ ]|placeholder|buraya|example)/i.test(value.trim());
+    const smtpCredentials = {
+        user: process.env.SMTP_USER || process.env.SMTP_USERNAME,
+        pass: process.env.SMTP_PASS || process.env.SMTP_PASSWORD
+    };
+    const emailCredentials = {
+        user: process.env.EMAIL_USER || process.env.EMAIL_USERNAME,
+        pass: process.env.EMAIL_PASS || process.env.EMAIL_PASSWORD
+    };
+    const credentials = isConfigured(smtpCredentials.user) && isConfigured(smtpCredentials.pass)
+        ? smtpCredentials
+        : emailCredentials;
+    const user = credentials.user?.trim();
+    const pass = credentials.pass?.trim();
+    if (!isConfigured(user) || !isConfigured(pass)) return 'smtp_not_configured';
 
     const host = process.env.SMTP_HOST || process.env.EMAIL_HOST || 'smtp.gmail.com';
     const port = Number(process.env.SMTP_PORT || process.env.EMAIL_PORT || 587);
@@ -213,8 +233,9 @@ async function sendEmail(to, subject, code, purpose) {
     });
 
     try {
+        const configuredFrom = process.env.SMTP_FROM || process.env.EMAIL_FROM;
         await transporter.sendMail({
-            from: process.env.SMTP_FROM || process.env.EMAIL_FROM || `TR-GOZU <${user}>`,
+            from: configuredFrom?.includes('@') ? configuredFrom : `TR-GOZU <${user}>`,
             to,
             subject,
             text: `${purpose}: ${code}. Kod 1 saat geçerlidir.`,
@@ -298,9 +319,6 @@ app.post('/save-user', async (req, res) => {
 
         if (!user || !await verifyPassword(password, user.pass)) {
             return res.status(401).json({ success: false, message: 'E-posta veya şifre hatalı.' });
-        }
-        if (!String(user.pass).startsWith('scrypt$')) {
-            await runDatabase('UPDATE users SET pass = ? WHERE email = ?', [await hashPassword(password), email]);
         }
         if (!user.isVerified) {
             return res.status(403).json({ success: false, needsVerification: true, message: 'E-posta doğrulamanız gerekiyor.' });
@@ -631,4 +649,16 @@ app.use('/js', express.static(path.join(ROOT, 'js')));
 app.use('/assets', express.static(path.join(ROOT, 'assets')));
 app.use((req, res) => res.sendStatus(404));
 
-app.listen(PORT, '0.0.0.0', () => console.log(`TR-GOZU server listening on ${PORT}.`));
+async function startServer() {
+    try {
+        const migratedPasswords = await migrateLegacyPasswords();
+        if (migratedPasswords) console.log(`Secured ${migratedPasswords} legacy password records.`);
+        app.listen(PORT, '0.0.0.0', () => console.log(`TR-GOZU server listening on ${PORT}.`));
+    } catch (error) {
+        console.error('Server startup failed during password migration:', error.message);
+        db.close();
+        process.exitCode = 1;
+    }
+}
+
+startServer();
