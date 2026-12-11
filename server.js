@@ -255,6 +255,39 @@ function regenerateSession(req, user) {
 }
 
 async function sendEmail(to, subject, code, purpose) {
+    const resendApiKey = process.env.RESEND_API_KEY?.trim();
+    if (resendApiKey) {
+        const from = process.env.RESEND_FROM;
+        if (typeof from !== 'string' || !from.trim() || !from.includes('@')) return 'email_sender_not_configured';
+
+        try {
+            const response = await fetch('https://api.resend.com/emails', {
+                method: 'POST',
+                headers: {
+                    Authorization: `Bearer ${resendApiKey}`,
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                    from: from.trim(),
+                    to: [to],
+                    subject,
+                    text: `${purpose}: ${code}. Kod 1 saat geçerlidir.`
+                }),
+                signal: AbortSignal.timeout(15000)
+            });
+            if (!response.ok) {
+                console.error('Email API delivery failed:', { provider: 'resend', status: response.status });
+                return 'email_api_failed';
+            }
+            const result = await response.json();
+            console.info('Email accepted by API:', { provider: 'resend', messageId: result.id, purpose });
+            return 'sent';
+        } catch (error) {
+            console.error('Email API request failed:', error.name === 'TimeoutError' ? 'timeout' : error.message);
+            return 'email_api_connection_failed';
+        }
+    }
+
     const isConfigured = value => typeof value === 'string' && value.trim() && !/^(your[-_ ]|replace[-_ ]|placeholder|buraya|example)/i.test(value.trim());
     const smtpCredentials = {
         user: process.env.SMTP_USER || process.env.SMTP_USERNAME,

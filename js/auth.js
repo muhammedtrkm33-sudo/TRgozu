@@ -185,7 +185,10 @@ function emailFailureMessage(errorCode, fallback) {
         smtp_connection_failed: 'SMTP sunucusuna bağlanılamadı. SMTP_HOST, SMTP_PORT ve ağ erişimini kontrol edin.',
         smtp_sender_rejected: 'SMTP sağlayıcısı gönderen adresini reddetti. SMTP_FROM adresinin sağlayıcı ayarlarıyla eşleştiğini kontrol edin.',
         email_delivery_failed: 'SMTP gönderimi başarısız. Render Logs bölümündeki hata kodunu kontrol edin.',
-        admin_email_not_configured: 'Render ortamında yetkili e-posta doğrulaması için ADMIN_EMAIL ayarlanmalı.'
+        admin_email_not_configured: 'Render ortamında yetkili e-posta doğrulaması için ADMIN_EMAIL ayarlanmalı.',
+        email_sender_not_configured: 'E-posta API sağlayıcısında doğrulanmış gönderici adresi RESEND_FROM ayarlanmalı.',
+        email_api_failed: 'Resend e-posta isteğini reddetti. API anahtarını ve doğrulanmış gönderici adresini Render Logs bölümünden kontrol edin.',
+        email_api_connection_failed: 'E-posta API hizmetine ulaşılamadı. Render Logs bölümündeki bağlantı hatasını kontrol edin.'
     };
     return messages[errorCode] || fallback || 'E-posta gönderilemedi. SMTP ayarlarını kontrol edin.';
 }

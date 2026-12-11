@@ -23,9 +23,17 @@
 ### Adım 3: .env Dosyasını Güncelleyin
 `.env` dosyasını açın ve şu bilgileri girin. Render ortam değişkenlerinde ise aynı bilgileri `SMTP_*` değişkenleri ile tanımlayın.
 
-Render'da `tr-gozu` servisini açın, **Environment** bölümünden aşağıdaki değişkenleri ekleyin ve değişiklikleri kaydedip servisi yeniden başlatın. `render.yaml` içinde `sync: false` olan alanlar (`ADMIN_ACCESS_KEY`, `SMTP_USER`, `SMTP_PASS`) için gerçek değerleri Render paneline girin. `ADMIN_ACCESS_KEY` en az 16 karakter olmalıdır. Yetkili giriş kodu varsayılan olarak `SMTP_USER` adresine gönderilir; farklı bir alıcı için isteğe bağlı `ADMIN_EMAIL` ayarlayın. E-posta/parola değerlerini kaynak koduna veya Git'e eklemeyin.
+Render ücretsiz web servisleri 25, 465 ve 587 SMTP portlarına giden bağlantıları engeller. Bu yüzden Render ücretsiz planda Gmail SMTP (`SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=587`) ile e-posta gönderilemez. Bu uygulama Render'da `RESEND_API_KEY` varsa e-postaları Resend'in HTTPS API'si üzerinden gönderir.
 
-`SMTP_*` ve `EMAIL_*` değişkenlerini birlikte kullanıyorsanız SMTP kullanıcı adı/parola çifti geçerliyse o çift tercih edilir; değilse `EMAIL_*` çiftine geçilir. Örnek/yer tutucu şifreleri Render'da bırakmayın. `SMTP_FROM` gönderen hesabın e-posta adresiyle eşleşmelidir.
+### Render ücretsiz planda e-posta (Resend API)
+
+1. Resend hesabı açıp API key oluşturun: https://resend.com/api-keys
+2. Resend'de e-posta göndermek için doğrulanmış bir gönderici/domain ayarlayın. Resend'in test göndericisi yalnızca kendi doğrulanmış hesabınıza e-posta gönderebilir; tüm vatandaşlara kod göndermek için kendi doğrulanmış göndericinizi kullanın.
+3. Render > `tr-gozu` > **Environment** bölümünde `RESEND_API_KEY` ve `RESEND_FROM` ekleyin. `RESEND_FROM`, Resend'de doğrulanmış gönderici olmalı (ör. `TR-GOZU <noreply@alanadiniz.com>`).
+4. `ADMIN_ACCESS_KEY` en az 16 karakter olmalı; `ADMIN_EMAIL` boş bırakılırsa yetkili giriş kodu `SMTP_USER` adresine gönderilir.
+5. Değişiklikleri kaydedip servisi yeniden deploy edin. `RESEND_API_KEY` ayarlı olduğunda uygulama SMTP yerine Resend HTTPS API'sini kullanır.
+
+API anahtarını ve e-posta parolalarını kaynak koduna veya Git'e eklemeyin. Ekran görüntülerinde veya sohbetlerde paylaşılan anahtarları iptal edip yenileyin.
 
 ```
 SMTP_USER=sizin-email@gmail.com
@@ -74,19 +82,15 @@ EMAIL_SECURE=false
 
 ---
 
-## Email Göndermenin Çalıştığını Test Etme
+## E-posta Gönderimini Test Etme
 
-1. Sunucuyu başlatın:
-```bash
-node server.js
-```
+1. Render'da `RESEND_API_KEY` ve Resend'de doğrulanmış `RESEND_FROM` değerlerinin bulunduğunu, son deploy'un tamamlandığını kontrol edin.
+2. Şifre sıfırlama isteği gönderin ve Render **Logs** bölümüne bakın.
+3. `Email accepted by API` kaydı, Resend'in isteği aldığını gösterir; kesin teslimat durumunu Resend panelindeki **Emails** bölümünden kontrol edin.
+4. `Email API delivery failed` kaydındaki HTTP durum kodunu ve Resend panelindeki hatayı kontrol edin.
+5. `Password reset skipped: account not found` görünüyorsa bu e-posta adresi uygulamanın SQLite veritabanında kayıtlı değildir.
 
-2. Konsolda şunu göreceksiniz:
-```
-Email sunucusu bağlantısı başarılı
-```
-
-3. Uygulamada bir hesap oluşturun ve doğrulama emailini alıp almadığınızı kontrol edin
+Resend'in deneme göndericisi yalnızca Resend hesabında doğrulanmış alıcıya e-posta gönderebilir. Herhangi bir vatandaşın adresine gönderim için kendi domaininizi Resend'de doğrulayın ve o domaindeki gönderici adresini `RESEND_FROM` olarak kullanın.
 
 ---
 
@@ -95,17 +99,17 @@ Email sunucusu bağlantısı başarılı
 ### "Email yapılandırması eksik" hatası
 - `EMAIL_USER` ve `EMAIL_PASS` değerlerinin `.env` dosyasında olduğundan emin olun
 - Placeholder değerler ("your-email@gmail.com") yerine gerçek bilgiler kullanın
+- Render ücretsiz plandaysa SMTP yerine `RESEND_API_KEY` ve Resend'de doğrulanmış `RESEND_FROM` ayarlayın
 
-### "Email sunucusu bağlantı hatası"
+### SMTP bağlantı hatası
 - EMAIL_USER, EMAIL_PASS, EMAIL_HOST, EMAIL_PORT değerlerini kontrol edin
-- EMAIL_SECURE değerinin doğru olduğundan emin olun (Gmail için `false`)
+- EMAIL_SECURE değerinin doğru olduğundan emin olun
 - Güvenlik duvarı/proxy ayarlarını kontrol edin
-- Render'da ortam değişkenlerini kaydettikten sonra servisin yeniden başlatıldığını doğrulayın
+- Render ücretsiz planda SMTP portları kapalıdır; Resend API kullanın veya Render servis planınızı yükseltin.
 
 ### Email gönderilmiyor ama hata yok
-- Sunucuyu yeniden başlatın
-- `.env` dosyasında değişiklik yaptıktan sonra mutlaka server'i restart edin
-- Konsol loglarını kontrol edin (`Email gönderildi:` satırını arayın)
+- Render'da ortam değişkenlerini güncelledikten sonra servisi redeploy edin.
+- Render Logs ve Resend **Emails** teslimat durumunu kontrol edin.
 
 ---
 
