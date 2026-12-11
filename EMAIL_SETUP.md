@@ -23,7 +23,7 @@
 ### Adım 3: .env Dosyasını Güncelleyin
 `.env` dosyasını açın ve şu bilgileri girin. Render ortam değişkenlerinde ise aynı bilgileri `SMTP_*` değişkenleri ile tanımlayın.
 
-Render'da `tr-gozu` servisini açın, **Environment** bölümünden aşağıdaki değişkenleri ekleyin ve değişiklikleri kaydedip servisi yeniden başlatın. E-posta/parola değerlerini kaynak koduna veya Git'e eklemeyin.
+Render'da `tr-gozu` servisini açın, **Environment** bölümünden aşağıdaki değişkenleri ekleyin ve değişiklikleri kaydedip servisi yeniden başlatın. `render.yaml` içinde `sync: false` olan alanlar (`ADMIN_ACCESS_KEY`, `SMTP_USER`, `SMTP_PASS`) için gerçek değerleri Render paneline girin. `ADMIN_ACCESS_KEY` en az 16 karakter olmalıdır. Yetkili giriş kodu varsayılan olarak `SMTP_USER` adresine gönderilir; farklı bir alıcı için isteğe bağlı `ADMIN_EMAIL` ayarlayın. E-posta/parola değerlerini kaynak koduna veya Git'e eklemeyin.
 
 `SMTP_*` ve `EMAIL_*` değişkenlerini birlikte kullanıyorsanız SMTP kullanıcı adı/parola çifti geçerliyse o çift tercih edilir; değilse `EMAIL_*` çiftine geçilir. Örnek/yer tutucu şifreleri Render'da bırakmayın. `SMTP_FROM` gönderen hesabın e-posta adresiyle eşleşmelidir.
 
@@ -36,6 +36,8 @@ SMTP_PORT=587
 SMTP_SECURE=false
 PORT=10000
 ```
+
+Vatandaş kaydı Gmail ile sınırlı değildir; e-posta sağlayıcınızın SMTP sunucusunu `SMTP_HOST`, `SMTP_PORT` ve `SMTP_SECURE` ile ayarlayın. Örneğin Gmail dışı hesaplar için ilgili sağlayıcının doğrulanmış SMTP bilgilerini kullanın. Vatandaş ve yetkili e-posta doğrulama kodları bir saat geçerlidir.
 
 ---
 
@@ -98,6 +100,7 @@ Email sunucusu bağlantısı başarılı
 - EMAIL_USER, EMAIL_PASS, EMAIL_HOST, EMAIL_PORT değerlerini kontrol edin
 - EMAIL_SECURE değerinin doğru olduğundan emin olun (Gmail için `false`)
 - Güvenlik duvarı/proxy ayarlarını kontrol edin
+- Render'da ortam değişkenlerini kaydettikten sonra servisin yeniden başlatıldığını doğrulayın
 
 ### Email gönderilmiyor ama hata yok
 - Sunucuyu yeniden başlatın

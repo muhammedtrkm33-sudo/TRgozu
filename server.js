@@ -60,6 +60,13 @@ db.serialize(() => {
         message TEXT NOT NULL,
         timestamp TEXT NOT NULL
     )`);
+    db.run(`CREATE TABLE IF NOT EXISTS admin_verification (
+        id TEXT PRIMARY KEY,
+        unit TEXT NOT NULL,
+        email TEXT NOT NULL,
+        code TEXT NOT NULL,
+        expires INTEGER NOT NULL
+    )`);
 });
 
 app.disable('x-powered-by');
@@ -306,22 +313,7 @@ function normalizeEmail(value) {
 }
 
 function validEmail(email) {
-    return /^[^\s@]+@gmail\.com$/i.test(email);
-}
-
-function setSessionUser(req, res, user) {
-    regenerateSession(req, user)
-        .then(() => res.json({
-            success: true,
-            user,
-            unit: user.unit,
-            isVerified: user.isVerified,
-            securityLevel: user.isVerified ? 'Yüksek' : 'Düşük'
-        }))
-        .catch(error => {
-            console.error('Session could not be created:', error.message);
-            res.status(500).json({ success: false, message: 'Oturum açılamadı.' });
-        });
+    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 }
 
 app.post('/save-user', async (req, res) => {
@@ -341,7 +333,32 @@ app.post('/save-user', async (req, res) => {
         if (!unit) {
             return res.status(401).json({ success: false, message: 'Yetkili anahtarı hatalı.' });
         }
-        return setSessionUser(req, res, { email: 'YETKILI@ADMIN', role: 'admin', unit });
+        const adminEmail = normalizeEmail(
+            process.env.ADMIN_EMAIL ||
+            process.env.SMTP_USER ||
+            process.env.SMTP_USERNAME ||
+            process.env.EMAIL_USER ||
+            process.env.EMAIL_USERNAME
+        );
+        if (!validEmail(adminEmail)) {
+            return res.status(503).json({ success: false, errorCode: 'admin_email_not_configured', message: 'Yetkili e-posta doğrulaması için ADMIN_EMAIL veya SMTP_USER ayarlanmalıdır.' });
+        }
+        try {
+            await runDatabase('DELETE FROM admin_verification WHERE expires <= ?', [Date.now()]);
+            const challengeId = crypto.randomUUID();
+            const code = String(crypto.randomInt(100000, 1000000));
+            const expires = Date.now() + 60 * 60 * 1000;
+            await runDatabase('INSERT INTO admin_verification (id, unit, email, code, expires) VALUES (?, ?, ?, ?, ?)', [challengeId, unit, adminEmail, code, expires]);
+            const emailResult = await sendEmail(adminEmail, 'TR-GOZU Yetkili Giriş Doğrulama Kodu', code, 'Yetkili giriş kodunuz');
+            if (emailResult !== 'sent') {
+                await runDatabase('DELETE FROM admin_verification WHERE id = ?', [challengeId]);
+                return res.status(503).json({ success: false, errorCode: emailResult, message: 'Yetkili doğrulama e-postası gönderilemedi; SMTP ayarlarını kontrol edin.' });
+            }
+            return res.json({ success: true, needsVerification: true, challengeId, message: 'Yetkili doğrulama kodu e-posta adresinize gönderildi.' });
+        } catch (error) {
+            console.error('Admin verification request failed:', error.message);
+            return res.status(500).json({ success: false, message: 'Yetkili doğrulama başlatılamadı.' });
+        }
     }
 
     if (!validEmail(email) || password.length < 8 || password.length > 128 || !['reg', 'login'].includes(mode)) {
@@ -389,6 +406,54 @@ app.post('/api/auth/admin', (req, res) => {
     req.body = { ...(req.body || {}), mode: 'admin' };
     req.url = '/save-user';
     app.handle(req, res);
+});
+
+app.post('/api/verify-admin', async (req, res) => {
+    if (!allowLogin(req, res)) return;
+    const challengeId = typeof req.body?.challengeId === 'string' ? req.body.challengeId : '';
+    const code = typeof req.body?.code === 'string' ? req.body.code.trim() : '';
+    if (!/^[\da-f-]{36}$/i.test(challengeId) || !/^\d{6}$/.test(code)) {
+        return res.status(400).json({ success: false, message: 'Doğrulama kodu geçersiz.' });
+    }
+    try {
+        const challenge = await withDatabase(
+            'SELECT id, unit FROM admin_verification WHERE id = ? AND code = ? AND expires > ?',
+            [challengeId, code, Date.now()]
+        );
+        if (!challenge) return res.status(400).json({ success: false, message: 'Kod geçersiz veya süresi dolmuş.' });
+        await runDatabase('DELETE FROM admin_verification WHERE id = ?', [challengeId]);
+        const user = { email: 'YETKILI@ADMIN', role: 'admin', unit: challenge.unit, isVerified: true };
+        await regenerateSession(req, user);
+        return res.json({ success: true, user, unit: user.unit, isVerified: true, message: 'Yetkili e-posta adresi doğrulandı.' });
+    } catch (error) {
+        console.error('Admin verification failed:', error.message);
+        return res.status(500).json({ success: false, message: 'Yetkili doğrulaması tamamlanamadı.' });
+    }
+});
+
+app.post('/api/resend-admin-verification', async (req, res) => {
+    if (!allowLogin(req, res)) return;
+    const challengeId = typeof req.body?.challengeId === 'string' ? req.body.challengeId : '';
+    if (!/^[\da-f-]{36}$/i.test(challengeId)) {
+        return res.status(400).json({ success: false, message: 'Doğrulama isteği geçersiz.' });
+    }
+    try {
+        const challenge = await withDatabase(
+            'SELECT id, email FROM admin_verification WHERE id = ? AND expires > ?',
+            [challengeId, Date.now()]
+        );
+        if (!challenge) return res.status(400).json({ success: false, message: 'Doğrulama isteğinin süresi dolmuş. Yetkili anahtarınızla yeniden giriş yapın.' });
+        const code = String(crypto.randomInt(100000, 1000000));
+        await runDatabase('UPDATE admin_verification SET code = ?, expires = ? WHERE id = ?', [code, Date.now() + 60 * 60 * 1000, challengeId]);
+        const emailResult = await sendEmail(challenge.email, 'TR-GOZU Yetkili Giriş Doğrulama Kodu', code, 'Yeni yetkili giriş kodunuz');
+        if (emailResult !== 'sent') {
+            return res.status(503).json({ success: false, errorCode: emailResult, message: 'Yetkili doğrulama e-postası gönderilemedi; SMTP ayarlarını kontrol edin.' });
+        }
+        return res.json({ success: true, message: 'Yeni yetkili doğrulama kodu gönderildi.' });
+    } catch (error) {
+        console.error('Admin verification resend failed:', error.message);
+        return res.status(500).json({ success: false, message: 'Yeni doğrulama kodu gönderilemedi.' });
+    }
 });
 
 app.get('/check-session', (req, res) => res.json({ loggedIn: false }));

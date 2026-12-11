@@ -1,6 +1,7 @@
 // TR-GOZU Kimlik Doğrulama Modülü (Tam Sürüm)
 
 let tempUserData = null;
+let pendingAdminVerificationId = null;
 
 for (let index = localStorage.length - 1; index >= 0; index -= 1) {
     const key = localStorage.key(index);
@@ -180,10 +181,11 @@ function showForgotRequestError(data) {
 function emailFailureMessage(errorCode, fallback) {
     const messages = {
         smtp_not_configured: 'Sunucuda SMTP kullanıcı adı veya şifresi ayarlanmamış.',
-        smtp_auth_failed: 'Gmail SMTP girişi reddetti. SMTP_USER adresini ve yeni uygulama şifresini kontrol edin.',
-        smtp_connection_failed: 'Sunucu smtp.gmail.com:587 adresine bağlanamadı. SMTP_HOST, SMTP_PORT ve ağ erişimini kontrol edin.',
-        smtp_sender_rejected: 'Gmail gönderici adresini reddetti. SMTP_FROM, SMTP_USER ile aynı Gmail adresi olmalı.',
-        email_delivery_failed: 'SMTP gönderimi başarısız. Render Logs bölümündeki hata kodunu kontrol edin.'
+        smtp_auth_failed: 'E-posta sağlayıcısı SMTP girişini reddetti. SMTP kullanıcı adını ve uygulama şifresini kontrol edin.',
+        smtp_connection_failed: 'SMTP sunucusuna bağlanılamadı. SMTP_HOST, SMTP_PORT ve ağ erişimini kontrol edin.',
+        smtp_sender_rejected: 'SMTP sağlayıcısı gönderen adresini reddetti. SMTP_FROM adresinin sağlayıcı ayarlarıyla eşleştiğini kontrol edin.',
+        email_delivery_failed: 'SMTP gönderimi başarısız. Render Logs bölümündeki hata kodunu kontrol edin.',
+        admin_email_not_configured: 'Render ortamında yetkili e-posta doğrulaması için ADMIN_EMAIL ayarlanmalı.'
     };
     return messages[errorCode] || fallback || 'E-posta gönderilemedi. SMTP ayarlarını kontrol edin.';
 }
@@ -215,10 +217,12 @@ async function resetPasswordWithCode() {
     }
 }
 
-function showVerifyModal() {
+function showVerifyModal(isAdmin = false) {
+    if (!isAdmin) pendingAdminVerificationId = null;
     document.getElementById('verify_email').value = document.getElementById('c_user').value.trim().toLowerCase();
     document.getElementById('verify_code').value = '';
     document.getElementById('verifyStatus').textContent = 'Mailinize gönderilen doğrulama kodunu girin.';
+    document.getElementById('verify_email').parentElement.classList.toggle('hidden', isAdmin);
     document.getElementById('verifyModal').classList.remove('hidden');
 }
 
@@ -227,8 +231,31 @@ function closeVerifyModal() {
 }
 
 async function verifyRegistrationCode() {
-    const email = document.getElementById('verify_email').value.trim().toLowerCase();
     const code = document.getElementById('verify_code').value.trim();
+    if (pendingAdminVerificationId) {
+        if (!code) { showToast('Lütfen kodu girin!'); return; }
+        try {
+            const res = await fetch('/api/verify-admin', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ challengeId: pendingAdminVerificationId, code })
+            });
+            const data = await res.json();
+            if (!data.success) { showToast(data.message); return; }
+            STATE.userRole = 'admin';
+            STATE.isVerified = true;
+            tempUserData = { email: 'YETKILI@ADMIN', unit: data.unit, tc: data.unit };
+            setCurrentUserEmail('YETKILI@ADMIN');
+            pendingAdminVerificationId = null;
+            closeVerifyModal();
+            showContract();
+        } catch (e) {
+            showToast('Yetkili doğrulaması başarısız oldu!');
+        }
+        return;
+    }
+
+    const email = document.getElementById('verify_email').value.trim().toLowerCase();
 
     if (!email || !isValidEmail(email)) { showToast('Geçerli bir e-posta girin!'); return; }
     if (!code) { showToast('Lütfen kodu girin!'); return; }
@@ -255,6 +282,25 @@ async function verifyRegistrationCode() {
 }
 
 async function resendVerificationCode() {
+    if (pendingAdminVerificationId) {
+        try {
+            const res = await fetch('/api/resend-admin-verification', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ challengeId: pendingAdminVerificationId })
+            });
+            const data = await res.json();
+            const message = data.success ? data.message : emailFailureMessage(data.errorCode, data.message);
+            document.getElementById('verifyStatus').textContent = message;
+            if (!data.success) showToast(message);
+        } catch (e) {
+            const message = 'Kod tekrar gönderilemedi. Sunucu bağlantısını kontrol edin.';
+            document.getElementById('verifyStatus').textContent = message;
+            showToast(message);
+        }
+        return;
+    }
+
     const email = document.getElementById('verify_email').value.trim().toLowerCase();
     if (!email || !isValidEmail(email)) { showToast('Geçerli bir e-posta girin!'); return; }
 
@@ -294,12 +340,19 @@ async function handleAdminGirisLocal() {
         });
         const data = await res.json();
         if (data.success) {
+            if (data.needsVerification) {
+                pendingAdminVerificationId = data.challengeId;
+                showVerifyModal(true);
+                document.getElementById('verify_email').value = '';
+                document.getElementById('verifyStatus').textContent = 'Yetkili giriş kodu, Render ortamında kayıtlı yönetici e-posta adresine gönderildi.';
+                return;
+            }
             STATE.userRole = 'admin';
             tempUserData = { email: 'YETKILI@ADMIN', unit: data.unit, tc: data.unit };
             setCurrentUserEmail('YETKILI@ADMIN');
             showContract();
         } else {
-            showToast(data.message);
+            showToast(emailFailureMessage(data.errorCode, data.message));
         }
     } catch (e) { showToast('Yetkili girişi başarısız!'); }
 }

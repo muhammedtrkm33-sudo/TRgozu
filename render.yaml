@@ -10,3 +10,9 @@ services:
         value: 20.17.0
       - key: SESSION_SECRET
         generateValue: true
+      - key: ADMIN_ACCESS_KEY
+        sync: false
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
