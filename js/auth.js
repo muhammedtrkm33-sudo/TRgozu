@@ -149,7 +149,7 @@ async function sendForgotCode() {
             document.getElementById('forgotResetButton').classList.remove('hidden');
             document.getElementById('forgotSmtpHelp').classList.add('hidden');
             sendButton.textContent = 'Kodu Tekrar Gönder';
-            setForgotStatus('Doğrulama kodu gönderildi. Gelen kutunuzu ve spam klasörünü kontrol edin.', 'success');
+            setForgotStatus(data.message || 'Bu adres kayıtlıysa sıfırlama kodu gönderildi. Gelen kutusu ve spam klasörünü kontrol edin.', 'success');
         } else {
             showForgotRequestError(data);
         }

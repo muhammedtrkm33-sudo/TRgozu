@@ -285,7 +285,7 @@ async function sendEmail(to, subject, code, purpose) {
 
     try {
         const configuredFrom = process.env.SMTP_FROM || process.env.EMAIL_FROM;
-        await transporter.sendMail({
+        const info = await transporter.sendMail({
             from: configuredFrom?.includes('@') ? configuredFrom : `TR-GOZU <${user}>`,
             to,
             subject,
@@ -293,6 +293,7 @@ async function sendEmail(to, subject, code, purpose) {
             disableFileAccess: true,
             disableUrlAccess: true
         });
+        console.info('Email accepted by SMTP:', { purpose, messageId: info.messageId });
         return 'sent';
     } catch (error) {
         const failureCode = classifyEmailError(error);
@@ -481,8 +482,10 @@ app.post('/api/forgot-password', async (req, res) => {
             if (emailResult !== 'sent') {
                 return res.status(503).json({ success: false, errorCode: emailResult, message: 'E-posta gönderilemedi; SMTP ayarlarını kontrol edin.' });
             }
+        } else {
+            console.info('Password reset skipped: account not found.');
         }
-        res.json({ success: true, message: 'Adres kayıtlıysa sıfırlama kodu gönderildi.' });
+        res.json({ success: true, message: 'Bu adres kayıtlıysa sıfırlama kodu gönderildi. Gelen kutusu ve spam klasörünü kontrol edin.' });
     } catch (error) {
         console.error('Password reset request failed:', error.message);
         res.status(500).json({ success: false, message: 'İşlem tamamlanamadı.' });
